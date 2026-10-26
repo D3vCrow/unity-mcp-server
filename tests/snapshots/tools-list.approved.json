@@ -1,0 +1,1245 @@
+[
+  {
+    "name": "unity_list_instances",
+    "description": "List running Unity Editor instances (name, port, version, clone flag, pluginVersion). With multiple instances, select one with unity_select_instance next.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "refresh": {
+          "type": "boolean",
+          "description": "Accepted for compatibility. Discovery always performs a fresh registry read + port scan."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_select_instance",
+    "description": "Select the Unity Editor instance this session targets; subsequent unity_* calls route there. Identify it by projectName (stable) or port (dynamic — can change across editor restarts). PARALLEL SAFETY: after selecting, include port on every unity_* call when multiple agents share this MCP process.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "number",
+          "description": "Port of the instance to select (from unity_list_instances)."
+        },
+        "projectName": {
+          "type": "string",
+          "description": "Project name to select (stable across restarts, unlike ports)."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_hub_list_editors",
+    "description": "List all Unity Editor versions currently installed via Unity Hub, including their installation paths.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "unity_hub_available_releases",
+    "description": "List Unity Editor versions available for download from Unity Hub.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "unity_hub_install_editor",
+    "description": "Install a specific Unity Editor version. Optionally include platform modules (android, ios, webgl, linux, macos, windows-il2cpp).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "description": "Unity version to install (e.g. '2022.3.20f1', '6000.3.7f1')"
+        },
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Optional modules to install: android, android-sdk-ndk-tools, android-open-jdk, ios, webgl, linux-il2cpp, mac-il2cpp, windows-il2cpp, etc."
+        }
+      },
+      "required": [
+        "version"
+      ]
+    }
+  },
+  {
+    "name": "unity_hub_install_modules",
+    "description": "Install additional platform modules to an already-installed Unity Editor version.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "description": "Target Unity version"
+        },
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Modules to add: android, ios, webgl, etc."
+        }
+      },
+      "required": [
+        "version",
+        "modules"
+      ]
+    }
+  },
+  {
+    "name": "unity_hub_get_install_path",
+    "description": "Get the current default installation path for Unity Editors.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "unity_hub_set_install_path",
+    "description": "Set the default installation directory for Unity Editors.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "New installation directory path"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  },
+  {
+    "name": "unity_editor_ping",
+    "description": "Check if the Unity Editor bridge is running and responsive. Returns editor version, project name, and connection status.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_editor_state",
+    "description": "Get the current Unity Editor state: play mode, compilation status, active scene, project path.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_scene_info",
+    "description": "Get information about the currently open scene(s), including name, path, dirty state, and root game objects.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_scene_save",
+    "description": "Save the current scene. A never-saved scene requires `path` (saving without one would open Unity's interactive Save dialog).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Asset path to save to, e.g. 'Assets/Scenes/MyScene.unity'. Required for a scene that has never been saved; also acts as Save-As."
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "unity_scene_hierarchy",
+    "description": "Get the hierarchy tree of all GameObjects in the active scene, including their components and children. Dense by default: per-node fields at their default value (active=true, tag=Untagged, layer=Default, origin position, Transform) are omitted — an absent field means the default.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "maxDepth": {
+          "type": "number",
+          "description": "Maximum depth to traverse (default: 10)"
+        },
+        "maxNodes": {
+          "type": "number",
+          "description": "Maximum total nodes to return (default: 5000). Use lower values for very large scenes to avoid timeouts."
+        },
+        "parentPath": {
+          "type": "string",
+          "description": "Only return hierarchy under this GameObject path (e.g. 'Canvas/Panel'). Useful for exploring specific subtrees in large scenes."
+        },
+        "verbose": {
+          "type": "boolean",
+          "description": "Emit every per-node field even at default values (the pre-2.37 shape)."
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_gameobject_info",
+    "description": "Get detailed info about a specific GameObject: transform, components, children, active state, tags, layer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Hierarchy path or name"
+        },
+        "instanceId": {
+          "type": "string",
+          "description": "Instance ID (alternative to path)"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_component_add",
+    "description": "Add a component to a GameObject. Supports built-in types (Rigidbody, BoxCollider, AudioSource, Light, Camera, etc.) and custom scripts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "gameObjectPath": {
+          "type": "string",
+          "description": "Path or name of the target GameObject"
+        },
+        "componentType": {
+          "type": "string",
+          "description": "Full type name, e.g. 'Rigidbody', 'BoxCollider', 'MyNamespace.MyScript'"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "gameObjectPath",
+        "componentType"
+      ]
+    }
+  },
+  {
+    "name": "unity_component_get_properties",
+    "description": "Get all serialized properties of a component on a GameObject.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "gameObjectPath": {
+          "type": "string",
+          "description": "Path or name of the target GameObject"
+        },
+        "componentType": {
+          "type": "string",
+          "description": "Component type name"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "gameObjectPath",
+        "componentType"
+      ]
+    }
+  },
+  {
+    "name": "unity_component_set_property",
+    "description": "Set a property value on a component. Supports floats, ints, strings, bools, vectors, colors, and object references. For ObjectReference properties, pass value as: an asset path string, a scene object name string, null to clear, or an object with {assetPath}, {instanceId}, or {gameObject, componentType}.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "gameObjectPath": {
+          "type": "string",
+          "description": "Path or name of target GameObject"
+        },
+        "componentType": {
+          "type": "string",
+          "description": "Component type name"
+        },
+        "propertyName": {
+          "type": "string",
+          "description": "Name of the property to set"
+        },
+        "value": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "object",
+            "array",
+            "null"
+          ],
+          "description": "Value to set. ObjectReference accepts: asset path, scene object name, null, or {assetPath?, instanceId?, gameObject?, componentType?}"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "gameObjectPath",
+        "componentType",
+        "propertyName",
+        "value"
+      ]
+    }
+  },
+  {
+    "name": "unity_component_set_reference",
+    "description": "Wire an object reference on a component property. Resolves by asset path, scene GameObject name, component type, or instance ID (richer than set_property for ObjectReference fields).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Hierarchy path or name of the target GameObject"
+        },
+        "instanceId": {
+          "type": "string",
+          "description": "Instance ID of the target GameObject (alternative to path)"
+        },
+        "componentType": {
+          "type": "string",
+          "description": "Component type containing the property (optional â€” will auto-search all components)"
+        },
+        "propertyName": {
+          "type": "string",
+          "description": "Name of the ObjectReference property to set"
+        },
+        "assetPath": {
+          "type": "string",
+          "description": "Asset path to assign (e.g. 'Assets/Materials/MyMat.mat', 'Assets/Prefabs/Enemy.prefab')"
+        },
+        "referenceGameObject": {
+          "type": "string",
+          "description": "Name or hierarchy path of a scene GameObject to assign"
+        },
+        "referenceComponentType": {
+          "type": "string",
+          "description": "When referencing a scene object, get a specific component instead of the GameObject itself (e.g. 'Camera', 'AudioSource')"
+        },
+        "referenceInstanceId": {
+          "type": "string",
+          "description": "Instance ID of the object to assign (64-bit-safe string)"
+        },
+        "clear": {
+          "type": "boolean",
+          "description": "Set to true to clear/null the reference"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "propertyName"
+      ]
+    }
+  },
+  {
+    "name": "unity_execute_code",
+    "description": "Execute arbitrary C# code inside the Unity Editor. The code runs in the editor context with access to all Unity APIs. Useful for one-off operations, queries, and automation. Return values are serialized to JSON.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "C# code to execute. Must be a valid method body. Access UnityEngine and UnityEditor namespaces. Use 'return' to send data back."
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "code"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "unity_console_log",
+    "description": "Get recent Unity console log messages (errors, warnings, info).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "number",
+          "description": "Number of recent messages to retrieve (default: 50)"
+        },
+        "type": {
+          "type": "string",
+          "description": "Filter: 'error', 'warning', 'info', or 'all' (default: 'all')"
+        },
+        "includeStackTrace": {
+          "type": "string",
+          "enum": [
+            "errors",
+            "all",
+            "none"
+          ],
+          "description": "Traces to keep: 'errors' (default, error-like entries only, trimmed), 'all', 'none'."
+        },
+        "maxStackFrames": {
+          "type": "number",
+          "description": "Frames kept per retained trace (default: 6)"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_play_mode",
+    "description": "Control Unity Editor play mode: enter play, pause, or stop.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "play",
+            "pause",
+            "stop"
+          ],
+          "description": "Play mode action"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    }
+  },
+  {
+    "name": "unity_execute_menu_item",
+    "description": "Execute a Unity Editor menu command by its path (e.g. 'File/Save', 'GameObject/3D Object/Cube', 'Window/General/Console').",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "menuPath": {
+          "type": "string",
+          "description": "Full menu path (e.g. 'Edit/Project Settings...')"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "menuPath"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "unity_prefab_info",
+    "description": "Get detailed prefab information: overrides, variant status, added/removed components. Works on both prefab assets and scene instances.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "assetPath": {
+          "type": "string",
+          "description": "Asset path of the prefab (e.g. 'Assets/Prefabs/Player.prefab')"
+        },
+        "path": {
+          "type": "string",
+          "description": "Hierarchy path of a prefab instance in the scene"
+        },
+        "instanceId": {
+          "type": "string",
+          "description": "Instance ID of a prefab instance"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_set_object_reference",
+    "description": "[LEGACY] Set an object reference on a component. Prefer unity_component_set_reference (richer resolution).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Hierarchy path of the target GameObject"
+        },
+        "instanceId": {
+          "type": "string",
+          "description": "Instance ID (alternative to path)"
+        },
+        "componentType": {
+          "type": "string",
+          "description": "Component type name (optional - will search all components)"
+        },
+        "propertyName": {
+          "type": "string",
+          "description": "Name of the ObjectReference property to set"
+        },
+        "referencePath": {
+          "type": "string",
+          "description": "Asset path of the reference (for assets like prefabs, materials, textures)"
+        },
+        "referenceGameObject": {
+          "type": "string",
+          "description": "Name/path of a GameObject in the scene (for scene references)"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "propertyName"
+      ]
+    }
+  },
+  {
+    "name": "unity_selection_get",
+    "description": "Get the currently selected GameObjects in the Unity Editor.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_selection_set",
+    "description": "Set the editor selection to specific GameObjects.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Single GameObject path to select"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Multiple GameObject paths to select"
+        },
+        "instanceId": {
+          "type": "string",
+          "description": "Instance ID of GameObject to select"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_selection_focus_scene_view",
+    "description": "Control the Scene View camera: frame a GameObject, set pivot/rotation/zoom, toggle orthographic.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "GameObject to frame in scene view"
+        },
+        "instanceId": {
+          "type": "string",
+          "description": "Instance ID of GameObject to frame"
+        },
+        "position": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "description": "Scene view pivot position"
+        },
+        "rotation": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "description": "Scene view rotation (euler angles)"
+        },
+        "size": {
+          "type": "number",
+          "description": "Scene view zoom (camera distance)"
+        },
+        "orthographic": {
+          "type": "boolean",
+          "description": "Toggle orthographic/perspective"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_selection_find_by_type",
+    "description": "Find all GameObjects in the scene that have a specific component type (e.g. 'Rigidbody', 'Camera', 'Light', 'AudioSource', or custom scripts).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "typeName": {
+          "type": "string",
+          "description": "Component type name (e.g. 'Rigidbody', 'Camera', 'MyScript')"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "typeName"
+      ]
+    }
+  },
+  {
+    "name": "unity_search_by_component",
+    "description": "Find all GameObjects in the scene that have a specific component type. Returns their paths and instance IDs. If the type does not resolve or matches nothing, the response carries availableComponentTypes (the most common types actually present in the active scene, with counts) — retry with one of those instead of guessing again.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "componentType": {
+          "type": "string",
+          "description": "Component type name (e.g. 'Rigidbody', 'Camera', 'AudioSource', 'MyScript')"
+        },
+        "includeInactive": {
+          "type": "boolean",
+          "description": "Include inactive GameObjects (default: false)"
+        },
+        "limit": {
+          "type": "number",
+          "description": "Maximum results to return (default: 500). Use lower values on large scenes."
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "componentType"
+      ]
+    }
+  },
+  {
+    "name": "unity_search_by_tag",
+    "description": "Find all GameObjects with a specific tag.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tag": {
+          "type": "string",
+          "description": "Tag name (e.g. 'Player', 'Enemy', 'MainCamera')"
+        },
+        "limit": {
+          "type": "number",
+          "description": "Maximum results to return (default: 500)."
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "tag"
+      ]
+    }
+  },
+  {
+    "name": "unity_search_by_layer",
+    "description": "Find all GameObjects on a specific layer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "layer": {
+          "type": "string",
+          "description": "Layer name or index (e.g. 'UI', 'Water', '5')"
+        },
+        "limit": {
+          "type": "number",
+          "description": "Maximum results to return (default: 500)."
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "layer"
+      ]
+    }
+  },
+  {
+    "name": "unity_search_by_name",
+    "description": "Find all GameObjects whose name contains a pattern. Supports substring matching or regex.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name pattern to search for"
+        },
+        "regex": {
+          "type": "boolean",
+          "description": "Use regex matching instead of substring (default: false)"
+        },
+        "includeInactive": {
+          "type": "boolean",
+          "description": "Include inactive GameObjects (default: false)"
+        },
+        "limit": {
+          "type": "number",
+          "description": "Maximum results to return (default: 500)."
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "unity_search_assets",
+    "description": "Search for assets in the project by name, type, and folder. Uses Unity's AssetDatabase search. If a type filter matches nothing, the response carries availableAssetTypes (the types that DO match this query with the filter dropped, with counts) — retry with one of those instead of guessing again.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Search query (asset name)"
+        },
+        "type": {
+          "type": "string",
+          "description": "Asset type filter (e.g. 'Material', 'Texture2D', 'Prefab', 'Scene', 'AnimationClip', 'ScriptableObject')"
+        },
+        "folder": {
+          "type": "string",
+          "description": "Folder to search in (e.g. 'Assets/Prefabs')"
+        },
+        "maxResults": {
+          "type": "number",
+          "description": "Maximum results to return (default: 100)"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_search_missing_references",
+    "description": "Find all missing/broken object references and missing scripts in the scene. Essential for cleanup and debugging.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "description": "'scene' (default) or 'assets'"
+        },
+        "limit": {
+          "type": "number",
+          "description": "Maximum results to return (default: 500)."
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_undo",
+    "description": "Undo the single most recent step on Unity's global undo stack (Ctrl+Z). To revert a specific MCP action, prefer unity_undo_last.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_undo_last",
+    "description": "Revert the most recent undoable MCP action as a whole (create/edit/boolean, not one internal step — each write runs in its own named undo group). With agentId, targets that agent's most recent action. Unity's undo is LINEAR: reverting an action also reverts anything newer stacked on it, so this refuses to cascade and lists what would be affected unless force:true. (execute-code and reads are never targets.)",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "description": "Optional: revert this agent's most recent action instead of the global newest (see unity_undo_history for ids)."
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Also revert newer actions stacked on top of the target (Unity's linear undo). Default false."
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_redo",
+    "description": "Redo the last undone operation in Unity Editor.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_undo_history",
+    "description": "List recent MCP actions with undo state: per-agent attribution, whether each is still undoable, target, and the current undo group. Use it to decide what unity_undo_last reverts or to pick an agentId.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "number",
+          "description": "Max actions to return, newest first (default 20)."
+        },
+        "agentId": {
+          "type": "string",
+          "description": "Optional: only show actions from this agent."
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_screenshot_game",
+    "description": "Capture a screenshot of the Game View. The screenshot is saved on the next frame render.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Save path inside the Unity project folder (default: Assets/Screenshots/GameView_timestamp.png)"
+        },
+        "superSize": {
+          "type": "number",
+          "description": "Resolution multiplier (1 = normal, 2 = 2x, 4 = 4x)"
+        },
+        "overwrite": {
+          "type": "boolean",
+          "description": "Replace an existing file (default false)"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_screenshot_scene",
+    "description": "Capture a screenshot of the Scene View camera. Returns immediately with the saved file path.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Save path inside the Unity project folder (default: Assets/Screenshots/SceneView_timestamp.png)"
+        },
+        "width": {
+          "type": "number",
+          "description": "Image width (default: 1920)"
+        },
+        "height": {
+          "type": "number",
+          "description": "Image height (default: 1080)"
+        },
+        "overwrite": {
+          "type": "boolean",
+          "description": "Replace an existing file (default false)"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_screenshot_editor_window",
+    "description": "Capture a specific Editor window (Inspector, Project, Console, custom) to a PNG file via Win32 PrintWindow — works even when occluded, no focus steal. USE ONLY ON EXPLICIT USER REQUEST — never proactively or for your own inspection. WINDOWS EDITOR ONLY: on macOS/Linux it returns { success:false, platform } — do not retry, tell the user it's unavailable there. For game/scene views use unity_screenshot_game / unity_screenshot_scene (cross-platform).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "window": {
+          "type": "string",
+          "description": "EditorWindow type FullName (e.g. 'UnityEditor.InspectorWindow'), simple type name, or tab title."
+        },
+        "path": {
+          "type": "string",
+          "description": "Save path inside the Unity project folder, ending in .png (default: Assets/Screenshots/EditorWindow_<time>.png)."
+        },
+        "maxDimension": {
+          "type": "number",
+          "description": "Max pixels per side (default 8192, clamped to GPU max)."
+        },
+        "overwrite": {
+          "type": "boolean",
+          "description": "Replace an existing file (default false)."
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "window"
+      ]
+    }
+  },
+  {
+    "name": "unity_graphics_scene_capture",
+    "description": "Capture the current Scene View as an inline image. Returns base64 PNG that Claude can see directly. Use to visually inspect the scene layout.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number",
+          "description": "Image width in pixels (default: 512)"
+        },
+        "height": {
+          "type": "number",
+          "description": "Image height in pixels (default: 512)"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_graphics_game_capture",
+    "description": "Capture the Game View camera as an inline image. Returns base64 PNG that Claude can see directly. Use to see what the player sees.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number",
+          "description": "Image width in pixels (default: 512)"
+        },
+        "height": {
+          "type": "number",
+          "description": "Image height in pixels (default: 512)"
+        },
+        "cameraName": {
+          "type": "string",
+          "description": "Name of camera to use (default: Camera.main / MainCamera tag)"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_packages_list",
+    "description": "List all installed Unity packages with their name, version, source, and status.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_packages_add",
+    "description": "Add/install a Unity package by identifier (e.g. 'com.unity.cinemachine' or 'com.unity.cinemachine@3.0.0').",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "identifier": {
+          "type": "string",
+          "description": "Package identifier, e.g. 'com.unity.cinemachine@3.0.0'"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "identifier"
+      ]
+    }
+  },
+  {
+    "name": "unity_packages_remove",
+    "description": "Remove/uninstall a Unity package by name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Package name, e.g. 'com.unity.cinemachine'"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "unity_packages_search",
+    "description": "Search for Unity packages in the registry.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Search query"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "unity_packages_info",
+    "description": "Get detailed info about an installed package including versions and dependencies.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Package name, e.g. 'com.unity.cinemachine'"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "unity_queue_info",
+    "description": "Get the current state of the multi-agent request queue: total queued requests, active agents, per-agent queue depths, and completed cache size. Useful for monitoring when multiple agents are working on the same Unity project.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_agents_list",
+    "description": "List all active agent sessions connected to the AB Unity MCP bridge. Shows each agent's ID, connection time, last activity, current action, total actions count, queued/completed request counts, and average response time.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_agent_log",
+    "description": "Get the action log for a specific agent, showing the last 100 actions with timestamps.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "description": "The agent ID to get logs for"
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "agentId"
+      ]
+    }
+  },
+  {
+    "name": "unity_list_advanced_tools",
+    "description": "Discover advanced Unity tools (execute them via unity_advanced_tool) without loading full schemas: search=keywords → matching tools; category=name → its tools with parameter names; tool=name → that tool's full parameter schema; no args → all category names with counts (e.g. animation, terrain, shadergraph, probuilder, uma, physics, lighting, ui, …).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Keywords, e.g. \"terrain raise\". Every word must match a tool's name, category, or description."
+        },
+        "category": {
+          "type": "string",
+          "description": "Category name → its tools with brief + parameter names."
+        },
+        "tool": {
+          "type": "string",
+          "description": "Exact tool name → its full parameter schema."
+        },
+        "includeSchemas": {
+          "type": "boolean",
+          "description": "With category: full schemas for every tool (large — prefer tool= for one)."
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  },
+  {
+    "name": "unity_advanced_tool",
+    "description": "Execute an advanced Unity tool by name (295 cached + plugin lazy-loaded; discover names via unity_list_advanced_tools search=/category=, parameters via tool=).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string",
+          "description": "The tool name to execute (e.g. \"unity_animation_create_controller\", \"unity_shadergraph_create\")"
+        },
+        "params": {
+          "type": "object",
+          "description": "Parameters to pass to the tool. Call unity_list_advanced_tools with the tool's category to see its inputSchema (required params + allowed values).",
+          "additionalProperties": true
+        },
+        "confirm_token": {
+          "type": "string",
+          "description": "Only for destructive tools (delete/remove/clear/reset...): the token a previous call returned in its preview. Never invent one."
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      },
+      "required": [
+        "tool"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "unity_get_project_context",
+    "description": "Get the project docs/guidelines the team prepared for AI agents (from Assets/MCP/Context/). No args = all context; pass a category for one document. Call early in a session.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "description": "Optional: specific context category to fetch (e.g. 'ProjectGuidelines', 'Architecture', 'GameDesign', 'NetworkingGuidelines', 'NetworkingCSP', or any custom category). Omit to get all available context."
+        },
+        "port": {
+          "type": "number",
+          "description": "Unity instance port (from unity_select_instance). Always include it when multiple instances run."
+        }
+      }
+    }
+  }
+]

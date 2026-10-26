@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { writeFileSync, mkdtempSync } from "node:fs";
+import { writeFileSync, mkdtempSync, existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { MockBridge } from "./helpers/mock-bridge.mjs";
 import { McpTestClient } from "./helpers/mcp-client.mjs";
@@ -135,6 +135,35 @@ describe("queue-mode session (single instance)", () => {
     ]) {
       assert.ok(names.has(required), `core surface keeps ${required}`);
     }
+  });
+
+  // The description is what the agent reads, so a silent text change is a behavior change
+  // (rug-pull class). Shape and byte-size gates pass a reworded description; this does not.
+  // Approve a deliberate change with UPDATE_TOOL_SNAPSHOT=1. Idea: TDD-MCP's approvaltests
+  // snapshot of tools/list, vetted 2026-10-26.
+  test("tools/list text matches the approved snapshot", async () => {
+    const { tools } = await client.listTools();
+    const snapDir = join(ROOT, "tests", "snapshots");
+    const snapPath = join(snapDir, "tools-list.approved.json");
+    const current = JSON.stringify(tools, null, 2) + "\n";
+    if (process.env.UPDATE_TOOL_SNAPSHOT === "1") {
+      mkdirSync(snapDir, { recursive: true });
+      writeFileSync(snapPath, current);
+      console.error(`[snapshot] wrote ${snapPath}`);
+      return;
+    }
+    assert.ok(existsSync(snapPath), `missing ${snapPath}; create it with UPDATE_TOOL_SNAPSHOT=1`);
+    const approved = JSON.parse(readFileSync(snapPath, "utf8"));
+    const before = new Map(approved.map((t) => [t.name, JSON.stringify(t)]));
+    const after = new Map(tools.map((t) => [t.name, JSON.stringify(t)]));
+    const changed = [...after.keys()].filter((n) => before.has(n) && before.get(n) !== after.get(n));
+    const added = [...after.keys()].filter((n) => !before.has(n));
+    const removed = [...before.keys()].filter((n) => !after.has(n));
+    assert.deepEqual(
+      { changed, added, removed },
+      { changed: [], added: [], removed: [] },
+      "tools/list differs from tests/snapshots/tools-list.approved.json; rerun with UPDATE_TOOL_SNAPSHOT=1 if intended"
+    );
   });
 
   test("per-request port routing parameter is injected into editor tool schemas", async () => {
