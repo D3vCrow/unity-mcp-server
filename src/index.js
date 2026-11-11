@@ -57,6 +57,7 @@ import { CONFIG } from "./config.js";
 // package.json declares engines >=18, and import attributes need Node 22+.
 const SERVER_VERSION = createRequire(import.meta.url)("../package.json").version;
 import { isErrorResult, toolErrorText } from "./response-format.js";
+import { instanceSelectionRecovery } from "./recovery-feedback.js";
 
 // ─── Response size protection ───
 // Prevents "Write EOF" errors when tool responses exceed stdio transport limits.
@@ -435,6 +436,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               instancePrompt ||
               "Multiple Unity instances are running. You must call unity_list_instances and then unity_select_instance before using other Unity tools.",
           },
+          // Typed next calls beside the prose (structure-beats-verbosity vet).
+          { type: "text", text: instanceSelectionRecovery(name) },
         ],
         isError: true,
       };

@@ -709,6 +709,13 @@ describe("multi-instance selection gate", () => {
     const blocked = await client.callTool("unity_editor_state");
     const blockedText = blocked.payload ? JSON.stringify(blocked.payload) : blocked.payloadText;
     assert.match(blockedText, /select|multiple|instance/i);
+    assert.equal(blocked.isError, true);
+    // Typed recovery block: the exact next calls, ending in a retry of the blocked tool.
+    const steps = blocked.payload?.recovery_feedback?.suggestions;
+    assert.ok(Array.isArray(steps), "blocked call carries recovery_feedback.suggestions");
+    assert.deepEqual(steps.map((s) => s.parameters.tool),
+      ["unity_list_instances", "unity_select_instance", "unity_editor_state"]);
+    assert.deepEqual(steps.map((s) => s.type), ["CALL_FIRST", "CALL_FIRST", "RETRY"]);
 
     const selected = await client.callTool("unity_select_instance", { port: bridgeB.port });
     const selectedText = selected.payload ? JSON.stringify(selected.payload) : selected.payloadText;
