@@ -234,6 +234,49 @@ export function toolAnnotations(name) {
 const CONFIRM_TTL_MS = 5 * 60 * 1000;
 const pendingConfirms = new Map(); // token -> { tool, digest, expires }
 
+// Write tools this fork trimmed out of core. The proxy is their only route, so a client's
+// per-tool approval never reaches them, and a written script can run code once Unity
+// compiles it. They take the same token as destructive tools. Routes are compared as well
+// as names, so an alias such as unity_prefab_duplicate cannot walk around the gate.
+const CONFIRM_WRITE_ROUTES = new Map([
+  ["asset/create-prefab", "unity_asset_create_prefab"],
+  ["asset/import", "unity_asset_import"],
+  ["asset/instantiate-prefab", "unity_asset_instantiate_prefab"],
+  ["asset/create-material", "unity_material_create"],
+  ["build/start", "unity_build"],
+  ["component/batch-wire", "unity_component_batch_wire"],
+  ["gameobject/create", "unity_gameobject_create"],
+  ["gameobject/set-transform", "unity_gameobject_set_transform"],
+  ["prefab/duplicate", "unity_gameobject_duplicate"],
+  ["prefab/reparent", "unity_gameobject_reparent"],
+  ["prefab/set-active", "unity_gameobject_set_active"],
+  ["renderer/set-material", "unity_renderer_set_material"],
+  ["scene/new", "unity_scene_new"],
+  ["scene/open", "unity_scene_open"],
+  ["script/create", "unity_script_create"],
+  ["script/update", "unity_script_update"],
+]);
+const CONFIRM_WRITE_TOOLS = new Set(CONFIRM_WRITE_ROUTES.values());
+
+function needsConfirm(tool) {
+  return DESTRUCTIVE_NAME.test(tool) || CONFIRM_WRITE_TOOLS.has(tool) ||
+    CONFIRM_WRITE_ROUTES.has(toolNameToRoute(tool));
+}
+
+// A script body would otherwise be echoed whole in every preview. The token still binds
+// the full params, so the confirmed call must resend them unchanged.
+const PREVIEW_CHARS = 2000;
+
+function previewParams(params) {
+  if (!params || typeof params !== "object" || Array.isArray(params)) return params;
+  return Object.fromEntries(Object.entries(params).map(([k, v]) => [
+    k,
+    typeof v === "string" && v.length > PREVIEW_CHARS
+      ? `${v.slice(0, PREVIEW_CHARS)}... [shortened, ${v.length} chars in total]`
+      : v,
+  ]));
+}
+
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (value && typeof value === "object") {
@@ -248,7 +291,7 @@ function callDigest(tool, params) {
 
 /** Returns null when the call may run, or the preview/refusal text to send back instead. */
 export function checkDestructiveConfirm(tool, params, confirmToken, now = Date.now()) {
-  if (!DESTRUCTIVE_NAME.test(tool)) return null;
+  if (!needsConfirm(tool)) return null;
   for (const [t, p] of pendingConfirms) if (p.expires <= now) pendingConfirms.delete(t);
 
   const digest = callDigest(tool, params);
@@ -269,9 +312,9 @@ export function checkDestructiveConfirm(tool, params, confirmToken, now = Date.n
   return JSON.stringify({
     confirmation_required: true,
     tool,
-    params,
+    params: previewParams(params),
     message:
-      `${tool} is destructive and was NOT run. Show this to the user and ask before continuing. ` +
+      `${tool} ${DESTRUCTIVE_NAME.test(tool) ? "is destructive" : "writes to the project"} and was NOT run. Show this to the user and ask before continuing. ` +
       "To run it, call unity_advanced_tool again with the same tool and params plus this confirm_token (single use, 5 minutes).",
     confirm_token: token,
   });
@@ -586,7 +629,7 @@ export function splitToolTiers(allEditorTools) {
         confirm_token: {
           type: "string",
           description:
-            "Only for destructive tools (delete/remove/clear/reset...): the token a previous call returned in its preview. Never invent one.",
+            "Only for gated tools (delete/remove/clear/reset, plus script, asset, scene, build and GameObject writes): the token a previous call returned in its preview. Never invent one.",
         },
       },
       required: ["tool"],

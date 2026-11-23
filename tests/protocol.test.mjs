@@ -289,13 +289,45 @@ describe("queue-mode session (single instance)", () => {
     assert.equal(reached(), 1, "a used token cannot run it again");
   });
 
+  // Gated write tools answer with a preview first, then run on the minted token.
+  const confirmedProxyCall = async (tool, params) => {
+    const preview = await client.callTool("unity_advanced_tool", { tool, params });
+    assert.equal(preview.payload.confirmation_required, true, `${tool} must ask first`);
+    return client.callTool("unity_advanced_tool", {
+      tool,
+      params,
+      confirm_token: preview.payload.confirm_token,
+    });
+  };
+
+  test("proxied script writes need a confirm_token before reaching the bridge", async () => {
+    const reached = () => bridge.seen.filter((r) => r.route === "script/update").length;
+    const before = reached();
+    const args = { tool: "unity_script_update", params: { path: "Assets/X.cs", content: "// x" } };
+    const preview = await client.callTool("unity_advanced_tool", args);
+    assert.equal(preview.payload.confirmation_required, true);
+    assert.match(preview.payload.message, /writes to the project and was NOT run/);
+    assert.equal(reached(), before, "the preview must not reach the bridge");
+
+    await client.callTool("unity_advanced_tool", { ...args, confirm_token: preview.payload.confirm_token });
+    assert.equal(reached(), before + 1, "the minted token runs it once");
+  });
+
+  test("a route alias of a gated write tool asks first too", async () => {
+    const reached = () => bridge.seen.filter((r) => r.route === "prefab/duplicate").length;
+    const before = reached();
+    const { payload } = await client.callTool("unity_advanced_tool", {
+      tool: "unity_prefab_duplicate",
+      params: { path: "A" },
+    });
+    assert.equal(payload.confirmation_required, true);
+    assert.equal(reached(), before, "the alias must not reach the bridge");
+  });
+
   test("unity_advanced_tool proxies CORE tools via route overrides (stale-schema escape hatch)", async () => {
     // unity_material_create's real route is asset/create-material — the naive derivation
     // (material/create) used to fail with unknown-route.
-    const mat = await client.callTool("unity_advanced_tool", {
-      tool: "unity_material_create",
-      params: { path: "Assets/T.mat", overwrite: true },
-    });
+    const mat = await confirmedProxyCall("unity_material_create", { path: "Assets/T.mat", overwrite: true });
     assert.equal(mat.payload.success, true);
     assert.equal(mat.payload.data.overwrite, true, "params (incl. overwrite) pass through opaquely");
     assert.ok(bridge.seen.some((r) => r.route === "asset/create-material"), "override route reached the bridge");
@@ -529,14 +561,11 @@ describe("queue-mode session (single instance)", () => {
   // it out), so it is reached through the dispatcher rather than as a top-level tool. The
   // dispatcher runs the tool's own handler, so this still exercises the real degrade path.
   test("batch-wire degrades to single set-reference calls on plugins without the route", async () => {
-    const { payload, isError } = await client.callTool("unity_advanced_tool", {
-      tool: "unity_component_batch_wire",
-      params: {
-        references: [
-          { path: "Manager", componentType: "Hud", propertyName: "panelA", referenceGameObject: "PanelA" },
-          { path: "Manager", componentType: "Hud", propertyName: "panelB", referenceGameObject: "PanelB" },
-        ],
-      },
+    const { payload, isError } = await confirmedProxyCall("unity_component_batch_wire", {
+      references: [
+        { path: "Manager", componentType: "Hud", propertyName: "panelA", referenceGameObject: "PanelA" },
+        { path: "Manager", componentType: "Hud", propertyName: "panelB", referenceGameObject: "PanelB" },
+      ],
     });
     assert.equal(payload.success, true);
     assert.match(payload.degraded, /batch-wire unavailable/);
@@ -563,14 +592,11 @@ describe("queue-mode session (single instance)", () => {
   });
 
   test("degraded batch-wire reports failure when an entry fails via the legacy error envelope", async () => {
-    const { payload, isError } = await client.callTool("unity_advanced_tool", {
-      tool: "unity_component_batch_wire",
-      params: {
-        references: [
-          { path: "Manager", componentType: "Hud", propertyName: "propOk", referenceGameObject: "X" },
-          { path: "Manager", componentType: "Hud", propertyName: "propBad", referenceGameObject: "Y" },
-        ],
-      },
+    const { payload, isError } = await confirmedProxyCall("unity_component_batch_wire", {
+      references: [
+        { path: "Manager", componentType: "Hud", propertyName: "propOk", referenceGameObject: "X" },
+        { path: "Manager", componentType: "Hud", propertyName: "propBad", referenceGameObject: "Y" },
+      ],
     });
     assert.equal(payload.success, false, "a failed degraded entry must not report overall success");
     assert.equal(payload.failedCount, 1);

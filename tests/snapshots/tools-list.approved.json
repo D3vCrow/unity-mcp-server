@@ -1209,7 +1209,7 @@
         },
         "confirm_token": {
           "type": "string",
-          "description": "Only for destructive tools (delete/remove/clear/reset...): the token a previous call returned in its preview. Never invent one."
+          "description": "Only for gated tools (delete/remove/clear/reset, plus script, asset, scene, build and GameObject writes): the token a previous call returned in its preview. Never invent one."
         },
         "port": {
           "type": "number",

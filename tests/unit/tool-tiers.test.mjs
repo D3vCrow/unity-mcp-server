@@ -154,7 +154,38 @@ describe("checkDestructiveConfirm", () => {
   const rejected = (text) => JSON.parse(text).error === "confirm_token_rejected";
 
   test("non-destructive tools pass straight through", () => {
-    assert.equal(checkDestructiveConfirm("unity_material_create", { a: 1 }), null);
+    assert.equal(checkDestructiveConfirm("unity_terrain_list", { a: 1 }), null);
+  });
+
+  test("the 16 trimmed write tools and their route aliases need a token", () => {
+    const gated = [
+      "unity_asset_create_prefab", "unity_asset_import", "unity_asset_instantiate_prefab",
+      "unity_material_create", "unity_build", "unity_component_batch_wire",
+      "unity_gameobject_create", "unity_gameobject_set_transform", "unity_gameobject_duplicate",
+      "unity_gameobject_reparent", "unity_gameobject_set_active", "unity_renderer_set_material",
+      "unity_scene_new", "unity_scene_open", "unity_script_create", "unity_script_update",
+    ];
+    assert.equal(gated.length, 16);
+    const aliases = [
+      "unity_asset_create_material", "unity_build_start", "unity_prefab_duplicate",
+      "unity_prefab_reparent", "unity_prefab_set_active",
+    ];
+    for (const tool of [...gated, ...aliases]) {
+      assert.equal(JSON.parse(checkDestructiveConfirm(tool, { a: 1 })).confirmation_required, true, tool);
+    }
+  });
+
+  test("a long param is shortened in the preview while the token binds the full value", () => {
+    const content = "x".repeat(5000);
+    const preview = JSON.parse(checkDestructiveConfirm("unity_script_update", { path: "A.cs", content }));
+    assert.ok(preview.params.content.length < 2100, "preview stays short");
+    assert.match(preview.params.content, /5000 chars in total/);
+    assert.equal(preview.params.path, "A.cs");
+    assert.equal(checkDestructiveConfirm("unity_script_update", { path: "A.cs", content }, preview.confirm_token), null);
+
+    const again = JSON.parse(checkDestructiveConfirm("unity_script_update", { path: "A.cs", content }));
+    assert.ok(rejected(checkDestructiveConfirm("unity_script_update", { path: "A.cs", content: again.params.content }, again.confirm_token)),
+      "resending the shortened text must not satisfy the token");
   });
 
   test("a token only unlocks the same tool with the same params, key order ignored", () => {
