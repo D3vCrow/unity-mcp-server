@@ -53,6 +53,10 @@ const ROUTE_OVERRIDES = {
   unity_agent_log: "agents/log",
 };
 
+// Names the lazy route derivation accepts. Without this, a name such as
+// "unity_x_../editor/execute-code" would derive an arbitrary bridge path.
+const TOOL_NAME_PATTERN = /^unity_[a-z0-9]+(_[a-z0-9]+)+$/;
+
 /**
  * Derive an HTTP route from a tool name.
  * unity_terrain_raise_lower → terrain/raise-lower
@@ -60,7 +64,8 @@ const ROUTE_OVERRIDES = {
  */
 function toolNameToRoute(toolName) {
   // Check explicit overrides first (for tools whose API routes don't match their name)
-  if (ROUTE_OVERRIDES[toolName]) return ROUTE_OVERRIDES[toolName];
+  if (Object.hasOwn(ROUTE_OVERRIDES, toolName)) return ROUTE_OVERRIDES[toolName];
+  if (typeof toolName !== "string" || !TOOL_NAME_PATTERN.test(toolName)) return null;
 
   // Remove unity_ prefix
   const withoutPrefix = toolName.replace(/^unity_/, "");
@@ -269,6 +274,47 @@ export function checkDestructiveConfirm(tool, params, confirmToken, now = Date.n
       `${tool} is destructive and was NOT run. Show this to the user and ask before continuing. ` +
       "To run it, call unity_advanced_tool again with the same tool and params plus this confirm_token (single use, 5 minutes).",
     confirm_token: token,
+  });
+}
+
+// ─── Proxy refusal for core write routes ───
+// Clients approve tools by name, so an always-allowed unity_advanced_tool must not run a
+// core write the user gates (unity_execute_code above all). Routes are compared, not
+// names: unity_editor_execute_code and unity_undo_perform reach the same endpoints as
+// unity_execute_code and unity_undo. The list is explicit because unity_undo and
+// unity_redo have no name-derived route. Read-only core tools stay proxied.
+const CORE_WRITE_ROUTES = new Map([
+  ["scene/save", "unity_scene_save"],
+  ["component/add", "unity_component_add"],
+  ["component/set-property", "unity_component_set_property"],
+  ["component/set-reference", "unity_component_set_reference"],
+  ["editor/execute-code", "unity_execute_code"],
+  ["editor/execute-menu-item", "unity_execute_menu_item"],
+  ["editor/play-mode", "unity_play_mode"],
+  ["undo/perform", "unity_undo"],
+  ["undo/last", "unity_undo_last"],
+  ["undo/redo", "unity_redo"],
+  ["selection/set", "unity_selection_set"],
+  ["selection/focus-scene-view", "unity_selection_focus_scene_view"],
+  ["prefab/set-object-reference", "unity_set_object_reference"],
+  ["packages/add", "unity_packages_add"],
+  ["packages/remove", "unity_packages_remove"],
+]);
+
+/** Returns null when the proxy may call this lazy route, or the refusal to send back. */
+export function proxyRouteRefusal(tool, route) {
+  if (!route) return null;
+  // queue/submit carries an inner route, so in legacy transport it reaches execute-code.
+  if (route.startsWith("queue/") && route !== "queue/info") {
+    return formatResult({
+      error: `"${tool}" targets ${route}. unity_advanced_tool does not proxy queue routes.`,
+    });
+  }
+  const coreTool = CORE_WRITE_ROUTES.get(route);
+  if (!coreTool) return null;
+  return formatResult({
+    error: `"${tool}" targets ${route}, the route of core tool ${coreTool}. Call ${coreTool} directly: unity_advanced_tool only proxies read-only core tools.`,
+    coreTool,
   });
 }
 
@@ -550,10 +596,15 @@ export function splitToolTiers(allEditorTools) {
         return "Error: 'tool' parameter is required. Use unity_list_advanced_tools to see available tools.";
       }
 
+      const targetTool = advancedMap.get(tool);
+      if (!targetTool) {
+        const refusal = proxyRouteRefusal(tool, toolNameToRoute(tool));
+        if (refusal) return refusal;
+      }
+
       const confirmGate = checkDestructiveConfirm(tool, params || {}, confirm_token);
       if (confirmGate) return confirmGate;
 
-      const targetTool = advancedMap.get(tool);
       if (targetTool) {
         return await targetTool.handler(params || {});
       }

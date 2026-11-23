@@ -291,7 +291,7 @@ describe("queue-mode session (single instance)", () => {
 
   test("unity_advanced_tool proxies CORE tools via route overrides (stale-schema escape hatch)", async () => {
     // unity_material_create's real route is asset/create-material — the naive derivation
-    // (material/create) used to fail with unknown-route. Same class: editor/execute-code.
+    // (material/create) used to fail with unknown-route.
     const mat = await client.callTool("unity_advanced_tool", {
       tool: "unity_material_create",
       params: { path: "Assets/T.mat", overwrite: true },
@@ -300,12 +300,57 @@ describe("queue-mode session (single instance)", () => {
     assert.equal(mat.payload.data.overwrite, true, "params (incl. overwrite) pass through opaquely");
     assert.ok(bridge.seen.some((r) => r.route === "asset/create-material"), "override route reached the bridge");
 
-    const code = await client.callTool("unity_advanced_tool", {
-      tool: "unity_execute_code",
-      params: { code: "return 1;" },
+    const before = bridge.seen.length;
+    const ping = await client.callTool("unity_advanced_tool", { tool: "unity_editor_ping", params: {} });
+    assert.notEqual(ping.isError, true, "a read-only core tool stays proxied");
+    assert.ok(bridge.seen.slice(before).some((r) => r.route === "ping"));
+  });
+
+  test("unity_advanced_tool refuses core write routes whatever name derives them", async () => {
+    const cases = [
+      ["unity_execute_code", "unity_execute_code"],
+      ["unity_editor_execute_code", "unity_execute_code"],
+      ["unity_execute_menu_item", "unity_execute_menu_item"],
+      ["unity_editor_execute_menu_item", "unity_execute_menu_item"],
+      ["unity_play_mode", "unity_play_mode"],
+      ["unity_editor_play_mode", "unity_play_mode"],
+      ["unity_scene_save", "unity_scene_save"],
+      ["unity_component_add", "unity_component_add"],
+      ["unity_component_set_property", "unity_component_set_property"],
+      ["unity_component_set_reference", "unity_component_set_reference"],
+      ["unity_undo_perform", "unity_undo"],
+      ["unity_undo_last", "unity_undo_last"],
+      ["unity_undo_redo", "unity_redo"],
+      ["unity_selection_set", "unity_selection_set"],
+      ["unity_selection_focus_scene_view", "unity_selection_focus_scene_view"],
+      ["unity_set_object_reference", "unity_set_object_reference"],
+      ["unity_prefab_set_object_reference", "unity_set_object_reference"],
+      ["unity_packages_add", "unity_packages_add"],
+      ["unity_packages_remove", "unity_packages_remove"],
+    ];
+    const before = bridge.seen.length;
+    for (const [tool, coreTool] of cases) {
+      const { payload, isError } = await client.callTool("unity_advanced_tool", { tool, params: {} });
+      assert.equal(payload.coreTool, coreTool, tool);
+      assert.equal(isError, true, tool);
+    }
+    assert.equal(bridge.seen.length, before, "no refused call reached the bridge");
+  });
+
+  test("unity_advanced_tool refuses queue routes and path-shaped names", async () => {
+    const before = bridge.seen.length;
+    const submit = await client.callTool("unity_advanced_tool", {
+      tool: "unity_queue_submit",
+      params: { apiPath: "editor/execute-code", body: "{}" },
     });
-    assert.equal(code.payload.success, true);
-    assert.ok(bridge.seen.some((r) => r.route === "editor/execute-code"));
+    assert.match(submit.payload.error, /does not proxy queue routes/);
+    assert.equal(submit.isError, true);
+
+    for (const tool of ["unity_x_../editor/execute-code", "unity_editor/execute_code", "constructor"]) {
+      const { isError } = await client.callTool("unity_advanced_tool", { tool, params: {} });
+      assert.equal(isError, true, tool);
+    }
+    assert.equal(bridge.seen.length, before, "no refused call reached the bridge");
   });
 
   test("advanced-tool catalog rejects non-string filters with a clean error, not a crash", async () => {
