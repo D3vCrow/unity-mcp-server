@@ -14,7 +14,7 @@
     "test": "node --test tests/protocol.test.mjs tests/unit/tool-tiers.test.mjs tests/unit/capabilities.test.mjs tests/unit/recovery-feedback.test.mjs",
     "test:stress": "node tests/multi-agent-stress-test.mjs --mock",
     "pack": "npx @anthropic-ai/mcpb pack . unity-mcp.mcpb && npx @anthropic-ai/mcpb clean unity-mcp.mcpb",
-    "test:live": "node --test tests/live-smoke.test.mjs tests/live-probuilder-level.test.mjs"
+    "test:live": "node --test tests/live-smoke.test.mjs tests/live-probuilder-level.test.mjs tests/live-bridge-gate.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0"
